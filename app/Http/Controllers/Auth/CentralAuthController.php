@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Services\CentralAuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class CentralAuthController extends Controller
@@ -14,12 +16,26 @@ class CentralAuthController extends Controller
         protected CentralAuthService $centralAuth,
     ) {}
 
-    public function callback(Request $request): RedirectResponse
+    public function callback(Request $request): RedirectResponse|Response
     {
         $code = $request->string('code');
 
         if ($code->isEmpty()) {
-            abort(400, 'Missing authorization code.');
+            return $this->ssoError('Missing authorization code.', 400);
+        }
+
+        $missing = collect([
+            'CENTRAL_URL' => config('central.url'),
+            'CLIENT_ID' => config('central.client_id'),
+            'CLIENT_SECRET' => config('central.client_secret'),
+            'REDIRECT_URI' => config('central.redirect_uri'),
+        ])->filter(fn ($value) => blank($value))->keys()->all();
+
+        if ($missing !== []) {
+            return $this->ssoError(
+                'SSO is not configured. Missing: '.implode(', ', $missing),
+                500,
+            );
         }
 
         try {
@@ -31,8 +47,18 @@ class CentralAuthController extends Controller
             $request->session()->put('central_user', $user);
             $request->session()->put('central_workspace', is_array($workspace) ? $workspace : null);
             $request->session()->put('central_tokens', $token);
+            $request->session()->regenerate();
         } catch (Throwable $exception) {
-            abort(500, 'SSO failed: '.$exception->getMessage());
+            Log::error('SSO callback failed', [
+                'message' => $exception->getMessage(),
+                'redirect_uri' => config('central.redirect_uri'),
+                'central_url' => config('central.url'),
+                'exception' => $exception,
+            ]);
+
+            report($exception);
+
+            return $this->ssoError('SSO failed: '.$exception->getMessage(), 500);
         }
 
         return redirect()->route('contacts.index');
@@ -44,5 +70,10 @@ class CentralAuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('contacts.index');
+    }
+
+    private function ssoError(string $message, int $status): Response
+    {
+        return response($message, $status)->header('Content-Type', 'text/plain; charset=UTF-8');
     }
 }

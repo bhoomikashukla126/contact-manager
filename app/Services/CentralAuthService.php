@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -9,7 +10,7 @@ class CentralAuthService
 {
     public function authorizationUrl(?string $state = null): string
     {
-        return rtrim(config('central.url'), '/').'/oauth/authorize?'.http_build_query([
+        return config('central.url').'/oauth/authorize?'.http_build_query([
             'client_id' => config('central.client_id'),
             'redirect_uri' => config('central.redirect_uri'),
             'response_type' => 'code',
@@ -23,22 +24,38 @@ class CentralAuthService
      */
     public function exchangeCode(string $code): array
     {
-        $response = Http::timeout(10)
-            ->acceptJson()
-            ->asForm()
-            ->post(rtrim(config('central.url'), '/').'/oauth/token', [
-                'grant_type' => 'authorization_code',
-                'client_id' => config('central.client_id'),
-                'client_secret' => config('central.client_secret'),
-                'redirect_uri' => config('central.redirect_uri'),
-                'code' => $code,
-            ]);
-
-        if ($response->failed()) {
-            throw new RuntimeException($response->json('error_description') ?? $response->json('error') ?? 'Token exchange failed.');
+        try {
+            $response = Http::timeout(15)
+                ->acceptJson()
+                ->asForm()
+                ->post(config('central.url').'/oauth/token', [
+                    'grant_type' => 'authorization_code',
+                    'client_id' => config('central.client_id'),
+                    'client_secret' => config('central.client_secret'),
+                    'redirect_uri' => config('central.redirect_uri'),
+                    'code' => $code,
+                ]);
+        } catch (ConnectionException $exception) {
+            throw new RuntimeException(
+                'Cannot reach central auth server at '.config('central.url').': '.$exception->getMessage(),
+                previous: $exception,
+            );
         }
 
-        return $response->json();
+        if ($response->failed()) {
+            throw new RuntimeException(
+                'Token exchange failed ('.$response->status().'): '
+                .($response->json('error_description') ?? $response->json('error') ?? $response->body())
+            );
+        }
+
+        $token = $response->json();
+
+        if (! is_array($token) || empty($token['access_token'])) {
+            throw new RuntimeException('Token exchange returned an unexpected response.');
+        }
+
+        return $token;
     }
 
     /**
@@ -46,16 +63,32 @@ class CentralAuthService
      */
     public function userInfo(string $accessToken): array
     {
-        $response = Http::timeout(10)
-            ->acceptJson()
-            ->withToken($accessToken)
-            ->get(rtrim(config('central.url'), '/').'/oauth/userinfo');
-
-        if ($response->failed()) {
-            throw new RuntimeException($response->json('error_description') ?? $response->json('error') ?? 'Userinfo request failed.');
+        try {
+            $response = Http::timeout(15)
+                ->acceptJson()
+                ->withToken($accessToken)
+                ->get(config('central.url').'/oauth/userinfo');
+        } catch (ConnectionException $exception) {
+            throw new RuntimeException(
+                'Cannot reach central auth server at '.config('central.url').': '.$exception->getMessage(),
+                previous: $exception,
+            );
         }
 
-        return $response->json();
+        if ($response->failed()) {
+            throw new RuntimeException(
+                'Userinfo request failed ('.$response->status().'): '
+                .($response->json('error_description') ?? $response->json('error') ?? $response->body())
+            );
+        }
+
+        $user = $response->json();
+
+        if (! is_array($user)) {
+            throw new RuntimeException('Userinfo returned an unexpected response.');
+        }
+
+        return $user;
     }
 
     /**

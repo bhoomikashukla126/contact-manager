@@ -1,9 +1,11 @@
 <?php
 
+$appUrl = rtrim((string) env('APP_URL', 'http://127.0.0.1:3005'), '/');
+
 return [
-    'url' => env('CENTRAL_URL', 'http://127.0.0.1:8000'),
+    'url' => rtrim((string) env('CENTRAL_URL', 'http://127.0.0.1:8000'), '/'),
     'client_id' => env('CLIENT_ID'),
     'client_secret' => env('CLIENT_SECRET'),
-    'redirect_uri' => env('REDIRECT_URI', env('APP_URL').'/auth/callback'),
+    'redirect_uri' => env('REDIRECT_URI') ?: $appUrl.'/auth/callback',
     'scopes' => 'openid profile email workspace',
 ];
