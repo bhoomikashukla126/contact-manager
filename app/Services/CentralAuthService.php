@@ -92,7 +92,21 @@ class CentralAuthService
     }
 
     /**
-     * @return array{id: string, name: string, slug: string, domain: ?string}|null
+     * @param  array<string, mixed>  $user
+     * @return array<string, mixed>|null
+     */
+    public function resolveWorkspace(array $user, ?string $state): ?array
+    {
+        $fromOidc = is_array($user['workspace'] ?? null) ? $user['workspace'] : null;
+        $fromState = $this->verifyLaunchState($state);
+
+        $workspace = $fromOidc ?? $fromState;
+
+        return is_array($workspace) ? $this->normalizeWorkspace($workspace) : null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
      */
     public function verifyLaunchState(?string $state): ?array
     {
@@ -116,12 +130,44 @@ class CentralAuthService
             return null;
         }
 
-        return [
+        return $this->normalizeWorkspace([
             'id' => $payload['workspace_id'],
             'name' => $payload['workspace_name'],
             'slug' => $payload['workspace_slug'],
             'domain' => $payload['workspace_domain'] ?? null,
-        ];
+            'is_owner' => $payload['workspace_is_owner'] ?? false,
+            'role' => $payload['workspace_role'] ?? null,
+            'permission' => $payload['workspace_permission'] ?? null,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $workspace
+     * @return array<string, mixed>
+     */
+    private function normalizeWorkspace(array $workspace): array
+    {
+        $isOwner = (bool) ($workspace['is_owner'] ?? false);
+        $role = (string) ($workspace['role'] ?? '');
+        $permission = (string) ($workspace['permission'] ?? '');
+
+        if ($role === 'owner' || $isOwner) {
+            $isOwner = true;
+            $role = 'owner';
+            $permission = 'edit';
+        } elseif ($role === '') {
+            $role = $permission === 'edit' ? 'edit' : 'view';
+        }
+
+        if ($permission === '') {
+            $permission = $role === 'edit' ? 'edit' : 'view';
+        }
+
+        $workspace['is_owner'] = $isOwner;
+        $workspace['role'] = $role;
+        $workspace['permission'] = $permission;
+
+        return $workspace;
     }
 
     private function base64UrlEncode(string $value): string

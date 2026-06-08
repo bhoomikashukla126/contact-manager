@@ -41,11 +41,13 @@ class CentralAuthController extends Controller
         try {
             $token = $this->centralAuth->exchangeCode($code->value());
             $user = $this->centralAuth->userInfo($token['access_token']);
-            $workspace = $this->centralAuth->verifyLaunchState($request->string('state')->value())
-                ?? ($user['workspace'] ?? null);
+            $workspace = $this->centralAuth->resolveWorkspace(
+                $user,
+                $request->string('state')->value() ?: null,
+            );
 
             $request->session()->put('central_user', $user);
-            $request->session()->put('central_workspace', is_array($workspace) ? $workspace : null);
+            $request->session()->put('central_workspace', $workspace);
             $request->session()->put('central_tokens', $token);
             $request->session()->regenerate();
         } catch (Throwable $exception) {

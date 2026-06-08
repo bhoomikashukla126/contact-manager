@@ -36,9 +36,12 @@
 </head>
 <body>
     @php
+        use App\Support\WorkspaceSession;
         $user = session('central_user', []);
         $workspace = session('central_workspace');
         $centralUrl = rtrim(config('central.url'), '/');
+        $canEditWorkspace = WorkspaceSession::canEdit();
+        $workspaceRole = WorkspaceSession::roleLabel();
     @endphp
     <div class="shell">
         <div class="topbar">
@@ -52,6 +55,7 @@
                 @endif
                 @if (is_array($workspace))
                     <div>Workspace: {{ $workspace['name'] ?? $workspace['slug'] ?? 'Unknown' }}</div>
+                    <div>Access: {{ $workspaceRole }}</div>
                 @else
                     <div>No workspace context</div>
                 @endif
@@ -60,7 +64,9 @@
 
         <div class="nav">
             <a class="btn btn-secondary" href="{{ route('contacts.index') }}">Contacts</a>
-            <a class="btn btn-primary" href="{{ route('contacts.create') }}">New contact</a>
+            @if ($canEditWorkspace)
+                <a class="btn btn-primary" href="{{ route('contacts.create') }}">New contact</a>
+            @endif
             <a class="btn btn-secondary" href="{{ $centralUrl }}/workspaces">Back to central</a>
             <form method="POST" action="{{ route('auth.logout') }}" style="display:inline;">
                 @csrf

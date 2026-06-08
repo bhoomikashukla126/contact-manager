@@ -19,7 +19,9 @@
     @if ($contacts->isEmpty())
         <div class="empty">
             <p>No contacts yet.</p>
-            <a class="btn btn-primary" href="{{ route('contacts.create') }}">Create the first contact</a>
+            @if ($canEdit)
+                <a class="btn btn-primary" href="{{ route('contacts.create') }}">Create the first contact</a>
+            @endif
         </div>
     @else
         <table>
@@ -36,9 +38,13 @@
                 @foreach ($contacts as $contact)
                     <tr>
                         <td>
-                            <a href="{{ route('contacts.edit', $contact) }}">
+                            @if ($canEdit)
+                                <a href="{{ route('contacts.edit', $contact) }}">
+                                    {{ $contact->fullName() }}
+                                </a>
+                            @else
                                 {{ $contact->fullName() }}
-                            </a>
+                            @endif
                             @if ($contact->job_title)
                                 <br><small>{{ $contact->job_title }}</small>
                             @endif

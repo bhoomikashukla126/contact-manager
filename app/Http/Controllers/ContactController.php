@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Contact;
+use App\Support\WorkspaceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,6 +31,7 @@ class ContactController extends Controller
         return view('contacts.index', [
             'contacts' => $contacts,
             'search' => $search,
+            'canEdit' => WorkspaceSession::canEdit($request),
         ]);
     }
 
@@ -107,11 +109,7 @@ class ContactController extends Controller
 
     private function workspaceId(Request $request): string
     {
-        $workspace = $request->session()->get('central_workspace');
-
-        return is_array($workspace) && ! empty($workspace['id'])
-            ? (string) $workspace['id']
-            : 'default';
+        return WorkspaceSession::id($request);
     }
 
     private function authorizeContact(Contact $contact): void
